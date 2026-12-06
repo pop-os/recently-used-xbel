@@ -86,6 +86,10 @@ pub struct Metadata {
     /// The applications that have accessed the file.
     #[serde(rename = "applications")]
     pub applications: Applications,
+
+    /// The groups that the file belong to.
+    #[serde(rename = "groups", default)]
+    pub groups: Groups,
 }
 
 /// The MIME type of the file.
@@ -126,6 +130,24 @@ pub struct Application {
     /// The number of times the application has accessed the bookmark.
     #[serde(rename = "@count")]
     pub count: u32,
+}
+
+/// A list of groups that the bookmark belongs to.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub struct Groups {
+    /// The list of groups.
+    #[serde(rename = "group")]
+    pub groups: Vec<Group>,
+}
+
+/// A group that the bookmark belongs to.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Group {
+    /// The name of the group.
+    #[serde(rename = "$text")]
+    name: String,
 }
 
 /// An error that can occur when accessing recently-used files.
@@ -263,11 +285,16 @@ pub fn update_recently_used(
             count: 1,
         }];
 
+        let groups = vec![Group {
+            name: "some-group".to_string(),
+        }];
+
         let info = Info {
             metadata: Metadata {
                 owner,
                 mime_type: mime,
                 applications: Applications { applications },
+                groups: Groups { groups },
             },
         };
 
@@ -433,5 +460,34 @@ mod tests {
         file.write_all(serialized.as_bytes())
             .map_err(|_| Error::Update)?;
         Ok(())
+    }
+
+    #[test]
+    fn accepts_groups_element() {
+        let example = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0"
+      xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks"
+      xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info"
+>
+  <bookmark href="file:///tmp/note.xopp" added="2026-09-11T06:13:34.970843Z" modified="2026-09-11T06:13:34.970846Z" visited="2026-09-11T06:13:34.970843Z">
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <mime:mime-type type="application/x-xoj"/>
+        <bookmark:groups>
+          <bookmark:group>xournal++</bookmark:group>
+        </bookmark:groups>
+        <bookmark:applications>
+          <bookmark:application name="com.github.xournalpp.xournalpp" exec="&amp;amp;apos;com.github.xournalpp.xournalpp %u&amp;amp;apos;" modified="2026-09-11T06:13:34.970845Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+</xbel>"#;
+
+        let recently_used: RecentlyUsed = quick_xml::de::from_str(example).unwrap();
+        let serialized = custom_write(recently_used).unwrap();
+        let xml_declaration = r#"<?xml version="1.0" encoding="UTF-8"?>"#;
+        let full_content = format!("{}{}", xml_declaration, serialized);
+        assert_eq!(full_content, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><xbel version=\"1.0\" xmlns:bookmark=\"http://www.freedesktop.org/standards/desktop-bookmarks\" xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\"><bookmark href=\"file:///tmp/note.xopp\" added=\"2026-09-11T06:13:34.970843Z\" modified=\"2026-09-11T06:13:34.970846Z\" visited=\"2026-09-11T06:13:34.970843Z\"><info><metadata owner=\"http://freedesktop.org\"><mime:mime-type type=\"application/x-xoj\"/><bookmark:groups><bookmark:group>xournal++</bookmark:group></bookmark:groups><bookmark:applications><bookmark:application name=\"com.github.xournalpp.xournalpp\" exec=\"&amp;amp;apos;com.github.xournalpp.xournalpp %u&amp;amp;apos;\" modified=\"2026-09-11T06:13:34.970845Z\" count=\"1\"/></bookmark:applications></metadata></info></bookmark></xbel>");
     }
 }

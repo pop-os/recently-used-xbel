@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::RecentlyUsed;
+use quick_xml::events::BytesText;
 use quick_xml::writer::Writer;
 use quick_xml::Error;
 use std::io::Cursor;
@@ -52,6 +53,22 @@ pub fn custom_write(recently_used: RecentlyUsed) -> Result<String, crate::Error>
                                                         mime.mime_type.as_str(),
                                                     )])
                                                     .write_empty();
+                                            }
+                                            let groups = &info.metadata.groups.groups;
+                                            if groups.len() > 0 {
+                                                let _ =
+                                                    writer
+                                                        .create_element("bookmark:groups")
+                                                        .write_inner_content::<_, Error>(|writer| {
+                                                        for group in groups {
+                                                            writer
+                                                                .create_element("bookmark:group")
+                                                                .write_text_content(
+                                                                    BytesText::new(&group.name),
+                                                                )?;
+                                                        }
+                                                        Ok(())
+                                                    })?;
                                             }
                                             let _ = writer
                                                 .create_element("bookmark:applications")
